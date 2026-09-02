@@ -6,6 +6,28 @@ const app = express();
 
 app.use(express.json());
 
+// Request Logging Middleware
+app.use((req, res, next) => {
+  console.log(
+    `${req.method} ${req.url} - ${new Date().toISOString()}`
+  );
+  next();
+});
+
+// Content-Type Validation Middleware
+app.use((req, res, next) => {
+  if (
+    ["POST", "PUT", "PATCH"].includes(req.method) &&
+    !req.is("application/json")
+  ) {
+    return res
+      .status(415)
+      .json({ error: "Content-Type must be application/json" });
+  }
+
+  next();
+});
+
 mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
