@@ -1,122 +1,105 @@
 const express = require("express");
+const mongoose = require("mongoose");
+require("dotenv").config();
 
 const app = express();
 
 app.use(express.json());
 
-// In-memory task data
-let tasks = [
-  {
-    id: 1,
-    title: "Complete Practical 4",
-    completed: false,
-  },
-  {
-    id: 2,
-    title: "Test REST API",
-    completed: false,
-  },
-];
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => {
+    console.log("MongoDB Connected");
+  })
+  .catch((err) => {
+    console.log("MongoDB connection error:", err.message);
+  });
 
-// Logging Middleware
-app.use((req, res, next) => {
-  console.log(
-    `${req.method} ${req.url} - ${new Date().toISOString()}`
-  );
+const Task = require("./models/Task");
 
-  next();
-});
-
-// Content-Type validation middleware
-app.use((req, res, next) => {
-  if (
-    (req.method === "POST" || req.method === "PUT") &&
-    req.headers["content-type"] !== "application/json"
-  ) {
-    return res.status(400).json({
-      error: "Content-Type must be application/json",
-    });
-  }
-
-  next();
+// Home route
+app.get("/", (req, res) => {
+  res.json({
+    message: "Task Manager API is running",
+  });
 });
 
 // GET all tasks
-app.get("/tasks", (req, res) => {
-  res.status(200).json(tasks);
-});
-
-// POST create a new task
-app.post("/tasks", (req, res) => {
-  const { title } = req.body;
-
-  const newTask = {
-    id: tasks.length + 1,
-    title: title,
-    completed: false,
-  };
-
-  tasks.push(newTask);
-
-  res.status(201).json(newTask);
-});
-
-// PUT update a task
-app.put("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const { title, completed } = req.body;
-
-  const task = tasks.find((task) => task.id === id);
-
-  if (!task) {
-    return res.status(404).json({
-      error: "Task not found",
-    });
+app.get("/tasks", async (req, res) => {
+  try {
+    const tasks = await Task.find();
+    res.json(tasks);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  task.title = title;
-  task.completed = completed;
-
-  res.status(200).json(task);
 });
 
-// DELETE a task
-app.delete("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id);
+// GET task by ID
+app.get("/tasks/:id", async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id);
 
-  const taskExists = tasks.some((task) => task.id === id);
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
 
-  if (!taskExists) {
-    return res.status(404).json({
-      error: "Task not found",
-    });
+    res.json(task);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-
-  tasks = tasks.filter((task) => task.id !== id);
-
-  res.status(200).json({
-    message: "Task deleted successfully",
-  });
 });
 
-// 404 handler for undefined routes
-app.use((req, res) => {
-  res.status(404).json({
-    error: "Route not found",
-    path: req.originalUrl,
-  });
+// CREATE task
+app.post("/tasks", async (req, res) => {
+  try {
+    const task = await Task.create(req.body);
+    res.status(201).json(task);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
-// Global Error Handling Middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
+// UPDATE task
+app.put("/tasks/:id", async (req, res) => {
+  try {
+    const task = await Task.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
 
-  res.status(500).json({
-    error: "Something went wrong",
-  });
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    res.json(task);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
-// Start server
-app.listen(5000, () => {
-  console.log("Server running on port 5000");
+// DELETE task
+app.delete("/tasks/:id", async (req, res) => {
+  try {
+    const task = await Task.findByIdAndDelete(req.params.id);
+
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+
+    res.json({
+      message: "Task deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
 });
